@@ -29,7 +29,7 @@ jobs:
       - name: Stage static site
         run: |
           mkdir -p _site
-          cp index.html style.css script.js config.js README.md _site/
+          cp index.html style.css script.js config.js README.md jobs.json _site/
           test -n "$SUPABASE_URL" && test -n "$SUPABASE_ANON_KEY" || echo "::warning::SUPABASE_URL / SUPABASE_ANON_KEY secrets missing — site will run memory-only"
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

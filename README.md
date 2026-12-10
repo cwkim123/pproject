@@ -14,8 +14,9 @@
 
 ## 구성
 
-- `index.html` / `style.css` / `script.js` — 화면 (Supabase JS로 읽기/쓰기)
-- `config.js` — Vercel 빌드 시 `SUPABASE_URL`, `SUPABASE_ANON_KEY` 주입
+- `index.html` / `style.css` / `script.js` — 화면 (프로그램·신청은 Supabase, 채용정보는 `GET jobs.json`)
+- `jobs.json` — 교육용 공공 채용 샘플. 워크넷·나라일터는 인증키·CORS 때문에 Pages에서 직접 호출하지 않습니다.
+- `config.js` — GitHub Actions가 `SUPABASE_URL`, `SUPABASE_ANON_KEY`로 생성
 - `supabase/migrations/` — 스키마·RLS·시드·학습용 뷰
 
 ## 연결 절차 (시크릿 값은 채팅에 붙이지 마세요)
