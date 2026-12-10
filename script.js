@@ -22,7 +22,8 @@ let role = "student",
   msg = "";
 let data = fresh();
 let jobs = [];
-let jobsNote = "취업정보를 GET /jobs.json 으로 불러오는 중…";
+let jobsNote = "취업정보 탭에서 워크넷 OpenAPI를 불러옵니다.";
+let jobsLoaded = false;
 
 const cfg = globalThis.PA_LAB_CONFIG || {};
 const supabaseUrl = String(cfg.supabaseUrl || "").trim();
@@ -196,18 +197,18 @@ function studentHTML() {
       (!onlyOpen || isOpen(p)),
   );
   const my = data.applications.filter((a) => a.student === selectedStudent);
-  return `<div class="stats">${stat("전체 프로그램", data.programs.length)}${stat("신청 가능", data.programs.filter(isOpen).length)}${stat("검색 결과", shown.length)}</div>${VERSION >= 5 ? `<section><label>가상 학생 선택<select id="student">${options(students, selectedStudent)}</select></label><p class="notice">학년별 참여 대상은 이번 실습에서 안내용입니다.</p></section>` : ""}<section><h2>프로그램 검색</h2><div class="row"><input id="search" aria-label="프로그램명 검색" placeholder="프로그램명 검색" value="${esc(query)}"><select id="category" aria-label="분야">${options(["전체", ...categories], category)}</select><label><input id="openOnly" type="checkbox" ${onlyOpen ? "checked" : ""}> 신청 가능한 프로그램만</label><button data-act="clear" class="secondary">초기화</button></div></section><div class="grid" id="cards">${shown.length ? shown.map(card).join("") : "<p>검색 결과가 없습니다.</p>"}</div>${jobsHTML()}${VERSION >= 5 ? `<section><h2>나의 신청 내역</h2>${my.length ? my.map((a) => `<p>${esc(program(a.program)?.title)} · <b>${a.status}</b>${a.reason ? " · " + esc(a.reason) : ""} ${a.status === "신청대기" ? `<button class="secondary" data-act="cancel" data-id="${esc(a.id)}" ${busy ? "disabled" : ""}>신청 취소</button>` : ""}</p>`).join("") : "<p>아직 신청 기록이 없습니다.</p>"}</section>` : ""}`;
+  return `<div class="stats">${stat("전체 프로그램", data.programs.length)}${stat("신청 가능", data.programs.filter(isOpen).length)}${stat("검색 결과", shown.length)}</div>${VERSION >= 5 ? `<section><label>가상 학생 선택<select id="student">${options(students, selectedStudent)}</select></label><p class="notice">학년별 참여 대상은 이번 실습에서 안내용입니다.</p></section>` : ""}<section><h2>프로그램 검색</h2><div class="row"><input id="search" aria-label="프로그램명 검색" placeholder="프로그램명 검색" value="${esc(query)}"><select id="category" aria-label="분야">${options(["전체", ...categories], category)}</select><label><input id="openOnly" type="checkbox" ${onlyOpen ? "checked" : ""}> 신청 가능한 프로그램만</label><button data-act="clear" class="secondary">초기화</button></div></section><div class="grid" id="cards">${shown.length ? shown.map(card).join("") : "<p>검색 결과가 없습니다.</p>"}</div>${VERSION >= 5 ? `<section><h2>나의 신청 내역</h2>${my.length ? my.map((a) => `<p>${esc(program(a.program)?.title)} · <b>${a.status}</b>${a.reason ? " · " + esc(a.reason) : ""} ${a.status === "신청대기" ? `<button class="secondary" data-act="cancel" data-id="${esc(a.id)}" ${busy ? "disabled" : ""}>신청 취소</button>` : ""}</p>`).join("") : "<p>아직 신청 기록이 없습니다.</p>"}</section>` : ""}`;
 }
 function jobsHTML() {
   const cards = jobs.length
     ? jobs
-        .map(
-          (j) =>
-            `<article class="card"><h3>${esc(j.title)}</h3><p>${esc(j.org)} · ${esc(j.category)} · ${esc(j.target)}</p><span class="tag">마감 ${esc(j.deadline)}</span><p><a href="${esc(j.link)}" target="_blank" rel="noopener noreferrer">공고 안내 사이트</a></p></article>`,
-        )
+        .map((j) => {
+          const href = String(j.link || "").startsWith("https://") ? j.link : "https://www.work24.go.kr/";
+          return `<article class="card"><h3>${esc(j.title)}</h3><p>${esc(j.org)}${j.region ? " · " + esc(j.region) : ""}</p><span class="tag">마감 ${esc(j.deadline || "확인")}</span><p><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">워크넷/고용24 공고</a></p></article>`;
+        })
         .join("")
     : `<p>${esc(jobsNote)}</p>`;
-  return `<section><h2>공공 채용정보 (API 예시)</h2><p class="notice">${esc(jobsNote)}</p><div class="grid">${cards}</div></section>`;
+  return `<section><h2>워크넷 채용정보</h2><p class="notice">${esc(jobsNote)}</p><div class="row"><button data-act="reloadJobs" class="secondary" ${busy ? "disabled" : ""}>다시 불러오기</button></div><div class="grid">${cards}</div></section>`;
 }
 function adminHTML() {
   const p = editing ? program(editing) : null;
@@ -228,7 +229,8 @@ function dashboard() {
     .join("")}<p class="notice">전체 신청은 취소·반려를 포함한 모든 기록이며, 확정인원은 승인만 집계합니다.</p></section>`;
 }
 function draw() {
-  document.querySelector("main").innerHTML = `${VERSION >= 3 ? `<nav><button data-act="studentRole" ${role === "student" ? "" : 'class="secondary"'}>학생 화면</button><button data-act="adminRole" ${role === "admin" ? "" : 'class="secondary"'}>관리자 화면</button><button data-act="reset" class="secondary" ${busy ? "disabled" : ""}>실습 데이터 초기화</button></nav><p class="notice">교육용 가상 역할 전환 · 실제 인증 아님 · ${storageLabel()}</p>` : ""}<div class="msg" role="status">${esc(msg || "교육용 가상 데이터로 실습하세요.")}</div>${role === "admin" && VERSION >= 3 ? adminHTML() : studentHTML()}`;
+  const body = role === "jobs" ? jobsHTML() : role === "admin" && VERSION >= 3 ? adminHTML() : studentHTML();
+  document.querySelector("main").innerHTML = `${VERSION >= 3 ? `<nav><button data-act="studentRole" ${role === "student" ? "" : 'class="secondary"'}>학생 화면</button><button data-act="adminRole" ${role === "admin" ? "" : 'class="secondary"'}>관리자 화면</button><button data-act="jobsRole" ${role === "jobs" ? "" : 'class="secondary"'}>취업정보</button><button data-act="reset" class="secondary" ${busy ? "disabled" : ""}>실습 데이터 초기화</button></nav><p class="notice">교육용 가상 역할 전환 · 실제 인증 아님 · ${storageLabel()}</p>` : ""}<div class="msg" role="status">${esc(msg || "교육용 가상 데이터로 실습하세요.")}</div>${body}`;
 }
 
 async function withBusy(fn) {
@@ -257,6 +259,18 @@ async function handle(e) {
     case "adminRole":
       role = "admin";
       draw();
+      break;
+    case "jobsRole":
+      role = "jobs";
+      draw();
+      if (!jobsLoaded) loadJobs().then(() => draw());
+      break;
+    case "reloadJobs":
+      jobsLoaded = false;
+      withBusy(async () => {
+        await loadJobs();
+        if (!msg) msg = jobsNote;
+      });
       break;
     case "clear":
       query = "";
@@ -407,22 +421,39 @@ document.addEventListener("submit", (e) => {
 });
 
 async function loadJobs() {
+  if (!supabaseUrl || !supabaseAnonKey) {
+    jobs = [];
+    jobsNote =
+      "Supabase URL/Anon Key가 없어 워크넷 프록시를 호출할 수 없습니다. GitHub Actions 시크릿을 확인하세요.";
+    jobsLoaded = true;
+    return;
+  }
+  jobsNote = "워크넷 OpenAPI를 불러오는 중… (GET /functions/v1/jobs)";
   try {
-    const res = await fetch("jobs.json", { headers: { Accept: "application/json" } });
-    if (!res.ok) throw new Error(res.statusText || "jobs.json");
-    const parsed = await res.json();
+    const res = await fetch(String(supabaseUrl).replace(/\/$/, "") + "/functions/v1/jobs", {
+      headers: {
+        Accept: "application/json",
+        apikey: supabaseAnonKey,
+        Authorization: "Bearer " + supabaseAnonKey,
+      },
+    });
+    const parsed = await res.json().catch(() => ({}));
     jobs = Array.isArray(parsed.jobs) ? parsed.jobs : [];
-    jobsNote = parsed.source || "GET jobs.json 완료 · 교육용 샘플입니다.";
+    jobsNote = parsed.error
+      ? parsed.error
+      : parsed.source || (res.ok ? "워크넷 OpenAPI" : "워크넷 응답 오류");
+    if (!res.ok && !parsed.error) jobsNote = "취업정보 불러오기 실패: " + (res.statusText || res.status);
   } catch (e) {
     jobs = [];
     jobsNote = "취업정보 불러오기 실패: " + (e.message || e);
   }
+  jobsLoaded = true;
 }
 
 (async function boot() {
   msg = client ? "Supabase에서 불러오는 중…" : "교육용 가상 데이터로 실습하세요.";
   draw();
-  await Promise.all([load(), loadJobs()]);
+  await load();
   if (!msg) msg = "교육용 가상 데이터로 실습하세요.";
   draw();
 })();
