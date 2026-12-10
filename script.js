@@ -61,7 +61,7 @@ function options(vals, current) {
   return vals.map((v) => `<option ${v === current ? "selected" : ""}>${esc(v)}</option>`).join("");
 }
 function storageLabel() {
-  if (client && storageOK) return "Supabase 공유 저장";
+  if (client && storageOK) return "Supabase 공유 저장 (programs / applications)";
   if (client && !storageOK) return "Supabase 연결 실패 · 메모리만";
   return "설정 없음 · 메모리만";
 }
