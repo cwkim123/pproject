@@ -49,6 +49,14 @@ SQL Editor에서 순서대로 실행:
 같은 `SUPABASE_URL` / `SUPABASE_ANON_KEY`를 Vercel Environment Variables에 넣고 Redeploy 하세요.  
 (`pproject.vercel.app` 은 다른 앱일 수 있으니, 이 저장소에 연결된 Vercel 프로젝트 URL을 확인하세요.)
 
+## 취업정보 탭 (키 없음)
+
+워크넷은 인증키 신청이 필요해서 쓰지 않습니다. 대신 브라우저에서 바로 `GET` 되는 공개 API를 씁니다.
+
+- 주소: `https://www.arbeitnow.com/api/job-board-api`
+- CORS `*`, 키 없음
+- 해외 공고 예시입니다. 한국 공무원·나라일터 공고가 아닙니다.
+
 ## 학생 확인 체크리스트
 
 - 프로그램 6개, 「멘토링」 검색 1개, 초기화 후 6개
@@ -56,5 +64,6 @@ SQL Editor에서 순서대로 실행:
 - 다른 브라우저에서도 같은 데이터
 - Supabase Table Editor에서 `programs` / `applications` 행 확인
 - SQL Editor: `select * from program_application_stats;`
+- **취업정보** 탭에서 공개 API 공고 카드가 보이는지
 
 교육용으로 anon에 읽기/쓰기를 열어 두었습니다. 실제 서비스·개인정보에는 쓰지 마세요.

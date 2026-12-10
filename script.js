@@ -21,6 +21,10 @@ let role = "student",
   busy = false,
   msg = "";
 let data = fresh();
+const JOBS_API = "https://www.arbeitnow.com/api/job-board-api";
+let jobs = [];
+let jobsNote = "키 없이 GET 할 수 있는 공개 채용 API입니다.";
+let jobsLoaded = false;
 
 const cfg = globalThis.PA_LAB_CONFIG || {};
 const supabaseUrl = String(cfg.supabaseUrl || "").trim();
@@ -205,6 +209,17 @@ function adminHTML() {
     )
     .join("")}</tbody></table></div></section>${VERSION >= 5 ? `<section><h2>신청 내역 검토</h2>${data.applications.length ? data.applications.map((a) => `<div class="row"><b>${esc(a.student)} · ${esc(program(a.program)?.title)}</b> <span>${a.status}</span>${a.reason ? "<span>사유: " + esc(a.reason) + "</span>" : ""}${a.status === "신청대기" ? `<button data-act="approve" data-id="${esc(a.id)}" ${busy ? "disabled" : ""}>승인</button><button data-act="reject" data-id="${esc(a.id)}" class="secondary" ${busy ? "disabled" : ""}>반려</button>` : ""}</div>`).join("") : "<p>신청 내역이 없습니다.</p>"}</section>` : ""}${VERSION >= 6 ? dashboard() : ""}`;
 }
+function jobsHTML() {
+  const cards = jobs.length
+    ? jobs
+        .map((j) => {
+          const href = String(j.link || "").startsWith("https://") ? j.link : "";
+          return `<article class="card"><h3>${esc(j.title)}</h3><p>${esc(j.org)}${j.region ? " · " + esc(j.region) : ""}</p><span class="tag">${esc(j.when || "공개 API")}</span>${href ? `<p><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">원문 보기</a></p>` : ""}</article>`;
+        })
+        .join("")
+    : `<p>${esc(jobsNote)}</p>`;
+  return `<section><h2>공개 채용정보 API</h2><p class="notice">${esc(jobsNote)}</p><div class="row"><button data-act="reloadJobs" class="secondary" ${busy ? "disabled" : ""}>다시 불러오기</button></div><div class="grid">${cards}</div></section>`;
+}
 function dashboard() {
   const n = data.applications.length;
   return `<section><h2>운영현황 대시보드</h2><div class="stats">${stat("전체 프로그램", data.programs.length)}${stat("전체 신청", n)}${statuses.map((s) => stat(s, data.applications.filter((a) => a.status === s).length)).join("")}</div><h3>프로그램별 전체 신청건수</h3>${data.programs
@@ -215,7 +230,8 @@ function dashboard() {
     .join("")}<p class="notice">전체 신청은 취소·반려를 포함한 모든 기록이며, 확정인원은 승인만 집계합니다.</p></section>`;
 }
 function draw() {
-  document.querySelector("main").innerHTML = `${VERSION >= 3 ? `<nav><button data-act="studentRole" ${role === "student" ? "" : 'class="secondary"'}>학생 화면</button><button data-act="adminRole" ${role === "admin" ? "" : 'class="secondary"'}>관리자 화면</button><button data-act="reset" class="secondary" ${busy ? "disabled" : ""}>실습 데이터 초기화</button></nav><p class="notice">교육용 가상 역할 전환 · 실제 인증 아님 · ${storageLabel()}</p>` : ""}<div class="msg" role="status">${esc(msg || "교육용 가상 데이터로 실습하세요.")}</div>${role === "admin" && VERSION >= 3 ? adminHTML() : studentHTML()}`;
+  const body = role === "jobs" ? jobsHTML() : role === "admin" && VERSION >= 3 ? adminHTML() : studentHTML();
+  document.querySelector("main").innerHTML = `${VERSION >= 3 ? `<nav><button data-act="studentRole" ${role === "student" ? "" : 'class="secondary"'}>학생 화면</button><button data-act="adminRole" ${role === "admin" ? "" : 'class="secondary"'}>관리자 화면</button><button data-act="jobsRole" ${role === "jobs" ? "" : 'class="secondary"'}>취업정보</button><button data-act="reset" class="secondary" ${busy ? "disabled" : ""}>실습 데이터 초기화</button></nav><p class="notice">교육용 가상 역할 전환 · 실제 인증 아님 · ${storageLabel()}</p>` : ""}<div class="msg" role="status">${esc(msg || "교육용 가상 데이터로 실습하세요.")}</div>${body}`;
 }
 
 async function withBusy(fn) {
@@ -244,6 +260,17 @@ async function handle(e) {
     case "adminRole":
       role = "admin";
       draw();
+      break;
+    case "jobsRole":
+      role = "jobs";
+      draw();
+      if (!jobsLoaded) loadJobs().then(() => draw());
+      break;
+    case "reloadJobs":
+      jobsLoaded = false;
+      withBusy(async () => {
+        await loadJobs();
+      });
       break;
     case "clear":
       query = "";
@@ -392,6 +419,31 @@ document.addEventListener("submit", (e) => {
     });
   }
 });
+
+async function loadJobs() {
+  jobsNote = "GET " + JOBS_API + " …";
+  try {
+    const res = await fetch(JOBS_API, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error(res.statusText || String(res.status));
+    const parsed = await res.json();
+    const rows = Array.isArray(parsed.data) ? parsed.data : [];
+    jobs = rows.slice(0, 8).map((row, i) => ({
+      id: row.slug || "job-" + (i + 1),
+      title: row.title || "(제목 없음)",
+      org: row.company_name || "",
+      region: row.location || "",
+      when: Array.isArray(row.tags) && row.tags.length ? row.tags.slice(0, 2).join(", ") : "Arbeitnow",
+      link: String(row.url || "").startsWith("https://") ? row.url : "",
+    }));
+    jobsNote = jobs.length
+      ? "키 없는 공개 API · GET arbeitnow.com/api/job-board-api · 해외 공고 예시(워크넷 아님)"
+      : "API는 응답했지만 공고가 없습니다.";
+  } catch (e) {
+    jobs = [];
+    jobsNote = "취업정보 불러오기 실패: " + (e.message || e);
+  }
+  jobsLoaded = true;
+}
 
 (async function boot() {
   msg = client ? "Supabase에서 불러오는 중…" : "교육용 가상 데이터로 실습하세요.";
