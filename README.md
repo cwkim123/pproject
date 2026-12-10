@@ -18,20 +18,35 @@
 - `config.js` — Vercel 빌드 시 `SUPABASE_URL`, `SUPABASE_ANON_KEY` 주입
 - `supabase/migrations/` — 스키마·RLS·시드·학습용 뷰
 
-## 연결 절차
+## 연결 절차 (시크릿 값은 채팅에 붙이지 마세요)
 
-1. Supabase 대시보드에서 이 GitHub 저장소와 연동되어 있으면, `main` push 시 마이그레이션이 적용됩니다.
-2. 연동이 없거나 테이블이 비어 있으면 SQL Editor에서 아래 파일을 **순서대로** 실행하세요.
-   - `supabase/migrations/20261210120540_init_programs.sql`
-   - `supabase/migrations/20261210122100_learning_helpers.sql`
-3. Vercel → Settings → Environment Variables에 추가 (값은 채팅에 붙이지 마세요).
+현재 공개 URL: https://cwkim123.github.io/pproject/
 
-| Name | 출처 |
+### A. GitHub Actions (Pages 배포 + 선택적 마이그레이션)
+
+저장소 → Settings → Secrets and variables → Actions 에 추가:
+
+| Secret | 출처 |
 | --- | --- |
-| `SUPABASE_URL` | Project Settings → API → Project URL |
+| `SUPABASE_URL` | Supabase → Project Settings → API → Project URL |
 | `SUPABASE_ANON_KEY` | 같은 화면 `anon` `public` key |
+| `SUPABASE_ACCESS_TOKEN` | [Account → Access Tokens](https://supabase.com/dashboard/account/tokens) (마이그레이션용, 선택) |
+| `SUPABASE_PROJECT_REF` | Project Settings → General → Reference ID |
+| `SUPABASE_DB_PASSWORD` | 프로젝트 DB 비밀번호 |
 
-4. Redeploy 후 사이트 상단에 **Supabase 공유 저장**이 보이면 연결 성공입니다.
+추가 후 Actions 탭에서 **Pages + Supabase config** 워크플로를 Run 하면 `config.js`가 채워져 Pages에 배포됩니다.
+
+### B. 마이그레이션만 수동
+
+SQL Editor에서 순서대로 실행:
+
+1. `supabase/migrations/20261210120540_init_programs.sql`
+2. `supabase/migrations/20261210122100_learning_helpers.sql`
+
+### C. Vercel을 쓰는 경우
+
+같은 `SUPABASE_URL` / `SUPABASE_ANON_KEY`를 Vercel Environment Variables에 넣고 Redeploy 하세요.  
+(`pproject.vercel.app` 은 다른 앱일 수 있으니, 이 저장소에 연결된 Vercel 프로젝트 URL을 확인하세요.)
 
 ## 학생 확인 체크리스트
 
