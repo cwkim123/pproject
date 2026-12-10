@@ -19,16 +19,15 @@ let role = "student",
   editing = null,
   storageOK = false,
   busy = false,
+  apiOpen = true,
   msg = "";
 let data = fresh();
+const apiLog = [];
 
 const cfg = globalThis.PA_LAB_CONFIG || {};
-const supabaseUrl = String(cfg.supabaseUrl || "").trim();
+const supabaseUrl = String(cfg.supabaseUrl || "").trim().replace(/\/$/, "");
 const supabaseAnonKey = String(cfg.supabaseAnonKey || "").trim();
-const client =
-  supabaseUrl && supabaseAnonKey && globalThis.supabase?.createClient
-    ? globalThis.supabase.createClient(supabaseUrl, supabaseAnonKey)
-    : null;
+const hasApi = !!(supabaseUrl && supabaseAnonKey);
 
 function fresh() {
   return {
@@ -61,60 +60,116 @@ function options(vals, current) {
   return vals.map((v) => `<option ${v === current ? "selected" : ""}>${esc(v)}</option>`).join("");
 }
 function storageLabel() {
-  if (client && storageOK) return "Supabase 공유 저장 (programs / applications)";
-  if (client && !storageOK) return "Supabase 연결 실패 · 메모리만";
+  if (hasApi && storageOK) return "Supabase REST 연동 (GET/POST/PATCH/DELETE)";
+  if (hasApi && !storageOK) return "Supabase 연결 실패 · 메모리만";
   return "설정 없음 · 메모리만";
 }
+function clip(x) {
+  if (x === undefined) return "";
+  const s = typeof x === "string" ? x : JSON.stringify(x, null, 2);
+  return s.length > 420 ? s.slice(0, 420) + "…" : s;
+}
+function mapProgram(p) {
+  return {
+    id: p.id,
+    title: p.title,
+    category: p.category,
+    target: p.target,
+    deadline: p.deadline,
+    open: !!p.open,
+    capacity: Number(p.capacity),
+    manual: Number(p.manual) || 0,
+  };
+}
+function mapApp(a) {
+  return {
+    id: a.id,
+    student: a.student,
+    program: a.program_id,
+    status: a.status,
+    reason: a.reason || "",
+  };
+}
+function programRow(p) {
+  return {
+    id: p.id,
+    title: p.title,
+    category: p.category,
+    target: p.target,
+    deadline: p.deadline,
+    open: !!p.open,
+    capacity: p.capacity,
+    manual: p.manual || 0,
+  };
+}
+
+async function rest(method, path, body) {
+  if (!hasApi) throw new Error("Supabase URL/Anon Key가 없습니다.");
+  const url = supabaseUrl + "/rest/v1/" + path;
+  const headers = {
+    apikey: supabaseAnonKey,
+    Authorization: "Bearer " + supabaseAnonKey,
+    Accept: "application/json",
+  };
+  if (method !== "GET") headers.Prefer = "return=representation";
+  let payload;
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    payload = JSON.stringify(body);
+  }
+  const res = await fetch(url, { method, headers, body: payload });
+  const text = await res.text();
+  let parsed = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = text;
+  }
+  apiLog.unshift({
+    method,
+    path: "/rest/v1/" + path,
+    status: res.status,
+    request: body,
+    response: parsed,
+  });
+  if (apiLog.length > 6) apiLog.pop();
+  if (!res.ok) {
+    const err = parsed && typeof parsed === "object" ? parsed.message || parsed.error : text;
+    throw new Error(err || res.statusText || "요청 실패");
+  }
+  return parsed;
+}
+
 function tell(t) {
   msg = t;
   draw();
 }
-async function commit(t) {
-  msg = t;
-  draw();
-  await save();
-  draw();
-}
 
 async function load() {
-  if (!client) {
+  if (!hasApi) {
     data = fresh();
     storageOK = false;
     msg = "Supabase URL/Anon Key가 없습니다. 현재 실행 중에만 변경이 유지됩니다.";
     return;
   }
   try {
-    const { data: programs, error: e1 } = await client.from("programs").select("*").order("created_at", { ascending: true });
-    if (e1) throw e1;
-    const { data: applications, error: e2 } = await client.from("applications").select("*").order("created_at", { ascending: true });
-    if (e2) throw e2;
-    if (!programs?.length) {
-      data = fresh();
+    const programs = await rest("GET", "programs?select=*&order=created_at.asc");
+    const applications = await rest("GET", "applications?select=*&order=created_at.asc");
+    if (!Array.isArray(programs) || !programs.length) {
+      for (const p of fresh().programs) await rest("POST", "programs", programRow(p));
+      msg = "초기 프로그램을 POST /programs 로 등록했습니다.";
+      const again = await rest("GET", "programs?select=*&order=created_at.asc");
+      const apps = await rest("GET", "applications?select=*&order=created_at.asc");
+      data = { programs: (again || []).map(mapProgram), applications: (apps || []).map(mapApp) };
       storageOK = true;
-      await save();
-      msg = "초기 프로그램을 Supabase에 등록했습니다.";
       return;
     }
     data = {
-      programs: programs.map((p) => ({
-        id: p.id,
-        title: p.title,
-        category: p.category,
-        target: p.target,
-        deadline: p.deadline,
-        open: !!p.open,
-        capacity: Number(p.capacity),
-        manual: Number(p.manual) || 0,
-      })),
-      applications: (applications || []).map((a) => ({
-        id: a.id,
-        student: a.student,
-        program: a.program_id,
-        status: a.status,
-        reason: a.reason || "",
-      })),
+      programs: programs.map(mapProgram),
+      applications: (applications || []).map(mapApp),
     };
     storageOK = true;
+    if (!msg || /불러오는 중/.test(msg)) msg = "GET /programs, GET /applications 완료. 아래 패널에서 응답을 확인하세요.";
   } catch (e) {
     data = fresh();
     storageOK = false;
@@ -122,61 +177,23 @@ async function load() {
   }
 }
 
-async function save() {
-  if (!client) {
-    storageOK = false;
-    return;
-  }
-  try {
-    const progRows = data.programs.map((p) => ({
-      id: p.id,
-      title: p.title,
-      category: p.category,
-      target: p.target,
-      deadline: p.deadline,
-      open: !!p.open,
-      capacity: p.capacity,
-      manual: p.manual || 0,
-    }));
-    const appRows = data.applications.map((a) => ({
-      id: a.id,
-      student: a.student,
-      program_id: a.program,
-      status: a.status,
-      reason: a.reason || "",
-    }));
+async function refresh(okMsg) {
+  const keep = msg;
+  await load();
+  if (storageOK) msg = okMsg;
+  else if (!msg) msg = keep;
+}
 
-    const { data: existingP, error: ep } = await client.from("programs").select("id");
-    if (ep) throw ep;
-    const { data: existingA, error: ea } = await client.from("applications").select("id");
-    if (ea) throw ea;
-
-    const keepP = new Set(progRows.map((p) => p.id));
-    const keepA = new Set(appRows.map((a) => a.id));
-    const delA = (existingA || []).map((x) => x.id).filter((id) => !keepA.has(id));
-    const delP = (existingP || []).map((x) => x.id).filter((id) => !keepP.has(id));
-
-    if (delA.length) {
-      const { error } = await client.from("applications").delete().in("id", delA);
-      if (error) throw error;
-    }
-    if (delP.length) {
-      const { error } = await client.from("programs").delete().in("id", delP);
-      if (error) throw error;
-    }
-    if (progRows.length) {
-      const { error } = await client.from("programs").upsert(progRows);
-      if (error) throw error;
-    }
-    if (appRows.length) {
-      const { error } = await client.from("applications").upsert(appRows);
-      if (error) throw error;
-    }
-    storageOK = true;
-  } catch (e) {
-    storageOK = false;
-    msg = "저장 실패: " + (e.message || e);
-  }
+function apiPanel() {
+  const rows = apiLog.length
+    ? apiLog
+        .map((e) => {
+          const req = e.request === undefined ? "" : `<pre>요청\n${esc(clip(e.request))}</pre>`;
+          return `<article class="api-call"><div class="api-meta"><b>${esc(e.method)}</b> <code>${esc(e.path)}</code> <span class="api-status">${e.status}</span></div>${req}<pre>응답 · apikey 설정됨\n${esc(clip(e.response))}</pre></article>`;
+        })
+        .join("")
+    : '<p class="notice">아직 호출이 없습니다. 화면을 쓰거나 신청하면 GET/POST가 여기에 보입니다.</p>';
+  return `<details class="api-panel" ${apiOpen ? "open" : ""}><summary>최근 API 호출 (Supabase REST)</summary><p class="notice">브라우저 개발자 도구 Network 탭과 같은 요청입니다. 신청 → POST /rest/v1/applications , 승인·반려·취소 → PATCH. 키 값은 표시하지 않습니다.</p>${rows}</details>`;
 }
 
 function stat(label, value) {
@@ -215,7 +232,7 @@ function dashboard() {
     .join("")}<p class="notice">전체 신청은 취소·반려를 포함한 모든 기록이며, 확정인원은 승인만 집계합니다.</p></section>`;
 }
 function draw() {
-  document.querySelector("main").innerHTML = `${VERSION >= 3 ? `<nav><button data-act="studentRole" ${role === "student" ? "" : 'class="secondary"'}>학생 화면</button><button data-act="adminRole" ${role === "admin" ? "" : 'class="secondary"'}>관리자 화면</button><button data-act="reset" class="secondary" ${busy ? "disabled" : ""}>실습 데이터 초기화</button></nav><p class="notice">교육용 가상 역할 전환 · 실제 인증 아님 · ${storageLabel()}</p>` : ""}<div class="msg" role="status">${esc(msg || "교육용 가상 데이터로 실습하세요.")}</div>${role === "admin" && VERSION >= 3 ? adminHTML() : studentHTML()}`;
+  document.querySelector("main").innerHTML = `${VERSION >= 3 ? `<nav><button data-act="studentRole" ${role === "student" ? "" : 'class="secondary"'}>학생 화면</button><button data-act="adminRole" ${role === "admin" ? "" : 'class="secondary"'}>관리자 화면</button><button data-act="reset" class="secondary" ${busy ? "disabled" : ""}>실습 데이터 초기화</button></nav><p class="notice">교육용 가상 역할 전환 · 실제 인증 아님 · ${storageLabel()}</p>` : ""}<div class="msg" role="status">${esc(msg || "교육용 가상 데이터로 실습하세요.")}</div>${apiPanel()}${role === "admin" && VERSION >= 3 ? adminHTML() : studentHTML()}`;
 }
 
 async function withBusy(fn) {
@@ -254,12 +271,19 @@ async function handle(e) {
     case "reset":
       if (!confirm("실습 데이터 전체를 초기값으로 되돌릴까요?")) break;
       await withBusy(async () => {
-        data = fresh();
         editing = null;
         query = "";
         category = "전체";
         onlyOpen = false;
-        await commit("실습 데이터 초기화 완료.");
+        if (hasApi) {
+          await rest("DELETE", "applications?id=not.is.null");
+          await rest("DELETE", "programs?id=not.is.null");
+          for (const row of fresh().programs) await rest("POST", "programs", programRow(row));
+          await refresh("실습 데이터 초기화 완료. DELETE 후 POST로 시드했습니다.");
+        } else {
+          data = fresh();
+          msg = "실습 데이터 초기화 완료.";
+        }
       });
       break;
     case "edit":
@@ -278,24 +302,41 @@ async function handle(e) {
       }
       if (!confirm("이 프로그램을 삭제할까요?")) break;
       await withBusy(async () => {
-        data.programs = data.programs.filter((x) => x.id !== id);
-        if (editing === id) editing = null;
-        await commit("삭제 완료");
+        if (hasApi) {
+          await rest("DELETE", "programs?id=eq." + encodeURIComponent(id));
+          if (editing === id) editing = null;
+          await refresh("삭제 완료 (DELETE /programs)");
+        } else {
+          data.programs = data.programs.filter((x) => x.id !== id);
+          if (editing === id) editing = null;
+          msg = "삭제 완료";
+        }
       });
       break;
     case "apply":
       if (!p || !isOpen(p)) return tell("신청할 수 없는 프로그램입니다.");
       if (data.applications.some((x) => x.student === selectedStudent && x.program === id)) return tell("중복 신청할 수 없습니다.");
       await withBusy(async () => {
-        data.applications.push({ id: uid(), student: selectedStudent, program: id, status: "신청대기", reason: "" });
-        await commit("참여 신청이 등록되었습니다.");
+        const row = { id: uid(), student: selectedStudent, program_id: id, status: "신청대기", reason: "" };
+        if (hasApi) {
+          await rest("POST", "applications", row);
+          await refresh("참여 신청이 등록되었습니다. (POST /applications)");
+        } else {
+          data.applications.push({ ...row, program: id });
+          msg = "참여 신청이 등록되었습니다.";
+        }
       });
       break;
     case "cancel":
       if (app && app.student === selectedStudent && app.status === "신청대기") {
         await withBusy(async () => {
-          app.status = "취소";
-          await commit("신청 취소 완료");
+          if (hasApi) {
+            await rest("PATCH", "applications?id=eq." + encodeURIComponent(app.id), { status: "취소" });
+            await refresh("신청 취소 완료 (PATCH /applications)");
+          } else {
+            app.status = "취소";
+            msg = "신청 취소 완료";
+          }
         });
       }
       break;
@@ -305,8 +346,13 @@ async function handle(e) {
         const target = program(app.program);
         if (!target || !isOpen(target)) return tell("모집 마감 또는 정원 초과로 승인할 수 없습니다.");
         await withBusy(async () => {
-          app.status = "승인";
-          await commit("승인 완료");
+          if (hasApi) {
+            await rest("PATCH", "applications?id=eq." + encodeURIComponent(app.id), { status: "승인" });
+            await refresh("승인 완료 (PATCH /applications)");
+          } else {
+            app.status = "승인";
+            msg = "승인 완료";
+          }
         });
       }
       break;
@@ -317,9 +363,14 @@ async function handle(e) {
         if (reason === null) break;
         if (!reason.trim()) return tell("반려 사유가 필요합니다.");
         await withBusy(async () => {
-          app.status = "반려";
-          app.reason = reason.trim();
-          await commit("반려 완료");
+          if (hasApi) {
+            await rest("PATCH", "applications?id=eq." + encodeURIComponent(app.id), { status: "반려", reason: reason.trim() });
+            await refresh("반려 완료 (PATCH /applications)");
+          } else {
+            app.status = "반려";
+            app.reason = reason.trim();
+            msg = "반려 완료";
+          }
         });
       }
       break;
@@ -329,6 +380,13 @@ async function handle(e) {
 document.addEventListener("click", (e) => {
   handle(e);
 });
+document.addEventListener(
+  "toggle",
+  (e) => {
+    if (e.target.classList && e.target.classList.contains("api-panel")) apiOpen = e.target.open;
+  },
+  true,
+);
 document.addEventListener("input", (e) => {
   if (e.target.id === "search") {
     query = e.target.value;
@@ -374,10 +432,17 @@ document.addEventListener("submit", (e) => {
       manual: old?.manual || 0,
     };
     withBusy(async () => {
-      if (old) data.programs = data.programs.map((p) => (p.id === old.id ? obj : p));
-      else data.programs.push(obj);
-      editing = null;
-      await commit("저장 완료");
+      if (hasApi) {
+        if (old) await rest("PATCH", "programs?id=eq." + encodeURIComponent(old.id), programRow(obj));
+        else await rest("POST", "programs", programRow(obj));
+        editing = null;
+        await refresh(old ? "수정 저장 완료 (PATCH /programs)" : "등록 완료 (POST /programs)");
+      } else {
+        if (old) data.programs = data.programs.map((row) => (row.id === old.id ? obj : row));
+        else data.programs.push(obj);
+        editing = null;
+        msg = "저장 완료";
+      }
     });
   } else if (e.target.classList.contains("manualForm")) {
     e.preventDefault();
@@ -387,14 +452,19 @@ document.addEventListener("submit", (e) => {
     if (!p || String(raw).trim() === "" || !Number.isInteger(n) || n < 0 || n > p.capacity)
       return tell("확정인원은 0 이상, 정원 이하의 정수여야 합니다.");
     withBusy(async () => {
-      p.manual = n;
-      await commit("확정인원 변경 완료");
+      if (hasApi) {
+        await rest("PATCH", "programs?id=eq." + encodeURIComponent(p.id), { manual: n });
+        await refresh("확정인원 변경 완료 (PATCH /programs)");
+      } else {
+        p.manual = n;
+        msg = "확정인원 변경 완료";
+      }
     });
   }
 });
 
 (async function boot() {
-  msg = client ? "Supabase에서 불러오는 중…" : "교육용 가상 데이터로 실습하세요.";
+  msg = hasApi ? "Supabase REST에서 불러오는 중… (GET /programs, GET /applications)" : "교육용 가상 데이터로 실습하세요.";
   draw();
   await load();
   if (!msg) msg = "교육용 가상 데이터로 실습하세요.";

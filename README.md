@@ -14,8 +14,8 @@
 
 ## 구성
 
-- `index.html` / `style.css` / `script.js` — 화면 (Supabase JS로 읽기/쓰기)
-- `config.js` — Vercel 빌드 시 `SUPABASE_URL`, `SUPABASE_ANON_KEY` 주입
+- `index.html` / `style.css` / `script.js` — 화면. 데이터는 `fetch()`로 Supabase REST (`/rest/v1/...`)를 호출합니다. 최근 요청·응답은 화면의 **최근 API 호출** 패널에 보입니다.
+- `config.js` — GitHub Actions가 `SUPABASE_URL`, `SUPABASE_ANON_KEY`로 생성
 - `supabase/migrations/` — 스키마·RLS·시드·학습용 뷰
 
 ## 연결 절차 (시크릿 값은 채팅에 붙이지 마세요)
@@ -49,10 +49,24 @@ SQL Editor에서 순서대로 실행:
 같은 `SUPABASE_URL` / `SUPABASE_ANON_KEY`를 Vercel Environment Variables에 넣고 Redeploy 하세요.  
 (`pproject.vercel.app` 은 다른 앱일 수 있으니, 이 저장소에 연결된 Vercel 프로젝트 URL을 확인하세요.)
 
+## API 실습 (화면에서 REST 보기)
+
+브라우저가 Supabase Data API를 직접 호출합니다. 화면 상단 **최근 API 호출**과 개발자 도구 **Network**가 같은 요청입니다.
+
+| 화면 | HTTP |
+| --- | --- |
+| 불러오기 | `GET /rest/v1/programs`, `GET /rest/v1/applications` |
+| 참여 신청 | `POST /rest/v1/applications` (상태 201) |
+| 취소·승인·반려 | `PATCH /rest/v1/applications?id=eq.{id}` |
+| 프로그램 등록/수정/삭제 | `POST` / `PATCH` / `DELETE /rest/v1/programs` |
+
+교육용 publishable key는 브라우저에 들어가며, 패널에는 키 값을 그리지 않습니다. 실제 개인정보에는 쓰지 마세요. `program_application_stats` 뷰는 SQL 실습용으로 그대로 둡니다.
+
 ## 학생 확인 체크리스트
 
 - 프로그램 6개, 「멘토링」 검색 1개, 초기화 후 6개
-- 신청·승인·반려·취소·정원 제한
+- 신청 후 패널에 `POST /rest/v1/applications` 와 201
+- 관리자 승인 후 패널에 `PATCH`
 - 다른 브라우저에서도 같은 데이터
 - Supabase Table Editor에서 `programs` / `applications` 행 확인
 - SQL Editor: `select * from program_application_stats;`
