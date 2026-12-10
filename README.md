@@ -42,6 +42,7 @@ SQL Editor에서 순서대로 실행:
 
 1. `supabase/migrations/20261210120540_init_programs.sql`
 2. `supabase/migrations/20261210122100_learning_helpers.sql`
+3. `supabase/migrations/20261210131200_grant_anon_table_privileges.sql`
 
 ### C. Vercel을 쓰는 경우
 
