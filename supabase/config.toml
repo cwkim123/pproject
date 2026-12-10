@@ -9,6 +9,3 @@ major_version = 15
 
 [studio]
 enabled = true
-
-[functions.jobs]
-verify_jwt = false
