@@ -1,0 +1,7 @@
+{
+  "name": "pproject",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/write-config.mjs"
+  }
+}

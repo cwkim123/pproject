@@ -1,0 +1,11 @@
+# Minimal config for Supabase GitHub integration / CLI.
+# Project-specific values come from the linked Supabase project.
+
+[api]
+enabled = true
+
+[db]
+major_version = 15
+
+[studio]
+enabled = true
